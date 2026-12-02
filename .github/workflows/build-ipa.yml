@@ -51,7 +51,10 @@ jobs:
             -target PinkyLite \
             -configuration Release \
             -sdk iphoneos \
-            -derivedDataPath "$RUNNER_TEMP/dd-lite" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            SYMROOT="$RUNNER_TEMP/lite" \
+            OBJROOT="$RUNNER_TEMP/lite/obj" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -69,7 +72,10 @@ jobs:
             -target Pinky \
             -configuration Release \
             -sdk iphoneos \
-            -derivedDataPath "$RUNNER_TEMP/dd-full" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            SYMROOT="$RUNNER_TEMP/full" \
+            OBJROOT="$RUNNER_TEMP/full/obj" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
@@ -82,13 +88,13 @@ jobs:
           set -e
           OUT="$GITHUB_WORKSPACE/out"
           mkdir -p "$OUT"
-          for pair in "lite:$RUNNER_TEMP/dd-lite:PinkyLite:PinkyLite-unsigned.ipa" "full:$RUNNER_TEMP/dd-full:Pinky:Pinky-unsigned.ipa"; do
+          for pair in "lite:$RUNNER_TEMP/lite:PinkyLite:PinkyLite-unsigned.ipa" "full:$RUNNER_TEMP/full:Pinky:Pinky-unsigned.ipa"; do
             IFS=':' read -r key dd app ipa <<< "$pair"
             if [ "$key" = "full" ] && [ "${{ inputs.build_full }}" != "true" ]; then continue; fi
-            if [ ! -d "$dd/Build/Products/Release-iphoneos/$app.app" ]; then echo "missing $app.app"; exit 1; fi
+            if [ ! -d "$dd/Release-iphoneos/$app.app" ]; then echo "missing $app.app"; ls -R "$dd" | head -50; exit 1; fi
             rm -rf "$RUNNER_TEMP/pkg-$key"
             mkdir -p "$RUNNER_TEMP/pkg-$key/Payload"
-            cp -R "$dd/Build/Products/Release-iphoneos/$app.app" "$RUNNER_TEMP/pkg-$key/Payload/"
+            cp -R "$dd/Release-iphoneos/$app.app" "$RUNNER_TEMP/pkg-$key/Payload/"
             ( cd "$RUNNER_TEMP/pkg-$key" && zip -qry "$OUT/$ipa" Payload )
           done
           ls -lh "$OUT"
