@@ -126,9 +126,15 @@ jobs:
           for f in out/*.ipa; do
             echo "== $(basename "$f") $(shasum -a 256 "$f")"
             url=""
-            # 1) 0x0.st
-            url=$(curl -sS --max-time 240 -A "$UA" -F "file=@$f" https://0x0.st 2>/dev/null || true)
-            case "$url" in https://*) echo "0x0.st ok";; *) url="";; esac
+            # 1) qu.ax
+            url=$(curl -sS --max-time 240 -A "$UA" -F "file=@$f" https://qu.ax/upload.php 2>/dev/null \
+              | python3 -c "import sys,json;d=json.load(sys.stdin);print(d['files'][0]['url'] if d.get('success') else '')" 2>/dev/null || true)
+            case "$url" in https://*) echo "qu.ax ok";; *) url="";; esac
+            # 2) 0x0.st
+            if [ -z "$url" ]; then
+              url=$(curl -sS --max-time 240 -A "$UA" -F "file=@$f" https://0x0.st 2>/dev/null || true)
+              case "$url" in https://*) echo "0x0.st ok";; *) url="";; esac
+            fi
             # 2) tmpfiles.org
             if [ -z "$url" ]; then
               url=$(curl -sS --max-time 240 -A "$UA" -F "file=@$f" https://tmpfiles.org/api/v1/upload 2>/dev/null \
