@@ -18,6 +18,8 @@ jobs:
     # Xcode 26 / iOS 26 SDK ships on macos-26. Switch to macos-26 (or macos-latest) if the SDK check below fails.
     runs-on: macos-15
     timeout-minutes: 45
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -154,3 +156,16 @@ jobs:
               echo ""
             } >> "$GITHUB_STEP_SUMMARY"
           done
+
+      - name: Publish release with IPA
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Pinky build ${{ github.run_number }}
+          body: |
+            Auto-built unsigned PinkyLite IPA (no tunnel, TrollStore / sideload friendly).
+            Built from ${{ github.sha }}.
+          files: out/*.ipa
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
