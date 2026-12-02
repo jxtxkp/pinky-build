@@ -1,0 +1,102 @@
+name: Build Pinky IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: "Bundle ID prefix (must be unique to you)"
+        required: false
+        default: "cc.diygod.pinky.standalone"
+      build_full:
+        description: "Also build the tunnel build (Pinky). Needs a paid Team ID to actually work."
+        type: boolean
+        required: false
+        default: false
+
+jobs:
+  build:
+    # Xcode 26 / iOS 26 SDK ships on macos-26. Switch to macos-26 (or macos-latest) if the SDK check below fails.
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Unpack source
+        run: |
+          unzip -q pinky-src.zip -d .
+          test -f pinky-iphone/project.yml
+          ls pinky-iphone
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: pinky-iphone
+        run: |
+          xcodegen generate
+          xcodebuild -list -project Pinky.xcodeproj
+
+      - name: Build PinkyLite (no tunnel, personal-team friendly)
+        working-directory: pinky-iphone
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Pinky.xcodeproj \
+            -target PinkyLite \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$RUNNER_TEMP/dd-lite" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            PINKY_BUNDLE_ID="${{ inputs.bundle_id }}" \
+            build
+
+      - name: Build Pinky (with packet tunnel)
+        if: ${{ inputs.build_full }}
+        working-directory: pinky-iphone
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Pinky.xcodeproj \
+            -target Pinky \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath "$RUNNER_TEMP/dd-full" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            PINKY_BUNDLE_ID="${{ inputs.bundle_id }}" \
+            build
+
+      - name: Package unsigned IPAs
+        run: |
+          set -e
+          OUT="$GITHUB_WORKSPACE/out"
+          mkdir -p "$OUT"
+          for pair in "lite:$RUNNER_TEMP/dd-lite:PinkyLite:PinkyLite-unsigned.ipa" "full:$RUNNER_TEMP/dd-full:Pinky:Pinky-unsigned.ipa"; do
+            IFS=':' read -r key dd app ipa <<< "$pair"
+            if [ "$key" = "full" ] && [ "${{ inputs.build_full }}" != "true" ]; then continue; fi
+            if [ ! -d "$dd/Build/Products/Release-iphoneos/$app.app" ]; then echo "missing $app.app"; exit 1; fi
+            rm -rf "$RUNNER_TEMP/pkg-$key"
+            mkdir -p "$RUNNER_TEMP/pkg-$key/Payload"
+            cp -R "$dd/Build/Products/Release-iphoneos/$app.app" "$RUNNER_TEMP/pkg-$key/Payload/"
+            ( cd "$RUNNER_TEMP/pkg-$key" && zip -qry "$OUT/$ipa" Payload )
+          done
+          ls -lh "$OUT"
+
+      - name: Upload IPAs
+        uses: actions/upload-artifact@v4
+        with:
+          name: pinky-ipa-${{ github.run_number }}
+          path: out/*.ipa
+          if-no-files-found: error
+          retention-days: 14
