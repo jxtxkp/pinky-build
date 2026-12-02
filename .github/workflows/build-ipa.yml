@@ -122,12 +122,29 @@ jobs:
       - name: Mirror IPA to a public direct link
         run: |
           set -e
+          UA="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
           for f in out/*.ipa; do
-            url=$(curl -sS --max-time 180 -F "reqtype=fileupload" -F "fileToUpload=@$f" https://catbox.moe/user/api.php) || url=""
-            echo "MIRROR $f -> $url"
+            echo "== $(basename "$f") $(shasum -a 256 "$f")"
+            url=""
+            # 1) 0x0.st
+            url=$(curl -sS --max-time 240 -A "$UA" -F "file=@$f" https://0x0.st 2>/dev/null || true)
+            case "$url" in https://*) echo "0x0.st ok";; *) url="";; esac
+            # 2) tmpfiles.org
+            if [ -z "$url" ]; then
+              url=$(curl -sS --max-time 240 -A "$UA" -F "file=@$f" https://tmpfiles.org/api/v1/upload 2>/dev/null \
+                | python3 -c "import sys,json;d=json.load(sys.stdin);print(d['data']['url'].replace('tmpfiles.org/','tmpfiles.org/dl/'))" 2>/dev/null || true)
+              case "$url" in https://*) echo "tmpfiles ok";; *) url="";; esac
+            fi
+            # 3) bashupload.com
+            if [ -z "$url" ]; then
+              out=$(curl -sS --max-time 240 -A "$UA" -T "$f" "https://bashupload.com/$(basename "$f")" 2>/dev/null || true)
+              url=$(printf '%s' "$out" | grep -oE 'https://bashupload\.com/[A-Za-z0-9]+' | head -1 || true)
+              if [ -n "$url" ]; then echo "bashupload ok"; fi
+            fi
+            echo "MIRROR $f -> ${url:-FAILED}"
             {
               echo "### $(basename "$f")"
-              echo "$url"
+              echo "${url:-mirror failed}"
               echo ""
             } >> "$GITHUB_STEP_SUMMARY"
           done
