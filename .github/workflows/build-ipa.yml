@@ -118,3 +118,16 @@ jobs:
           path: out/*.ipa
           if-no-files-found: error
           retention-days: 14
+
+      - name: Mirror IPA to a public direct link
+        run: |
+          set -e
+          for f in out/*.ipa; do
+            url=$(curl -sS --max-time 180 -F "reqtype=fileupload" -F "fileToUpload=@$f" https://catbox.moe/user/api.php) || url=""
+            echo "MIRROR $f -> $url"
+            {
+              echo "### $(basename "$f")"
+              echo "$url"
+              echo ""
+            } >> "$GITHUB_STEP_SUMMARY"
+          done
